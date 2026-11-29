@@ -7,3 +7,4 @@ verification/_tmp_*
 verification/pytest_raw.txt
 quarantine/
 evidence/
+verification/pytest_v.txt
