@@ -1,0 +1,6 @@
+pydantic>=2.5
+pypdf>=4
+Pillow>=10
+clamd>=1.0
+pytest>=8
+pymupdf>=1.24

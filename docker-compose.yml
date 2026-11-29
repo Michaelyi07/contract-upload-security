@@ -1,0 +1,17 @@
+services:
+  clamd:
+    image: clamav/clamd:latest
+    ports:
+      - "3310:3310"
+    environment:
+      CLAMD_CONF_TCPAddr: 0.0.0.0
+      CLAMD_CONF_TCPSocket: "3310"
+      # keep stream limits aligned with the validator's 100MB rules
+      CLAMD_CONF_MaxScanSize: "100M"
+      CLAMD_CONF_MaxFileSize: "100M"
+      CLAMD_CONF_StreamMaxLength: "100M"
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 12

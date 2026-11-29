@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+samples/sanitized_photo.jpg
+verification/_tmp_*
+verification/pytest_raw.txt
