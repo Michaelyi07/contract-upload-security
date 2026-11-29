@@ -14,8 +14,8 @@ the client, protocol, and assertion path are identical.
 
 | # | Acceptance criterion | Evidence |
 |---|---|---|
-| 1 | Encrypted PDFs, PDFs with JS, macro DOCX, zip bombs, renamed extensions each have a sample and are all rejected (pytest) | `test_encrypted_pdf_rejected`, `test_pdf_with_js_rejected`, `test_macro_docx_rejected`, `test_zip_bomb_docx_rejected`, `test_renamed_exe_as_pdf_rejected`, `test_renamed_jpg_as_pdf_rejected` + additional samples (`test_external_ole_docx_rejected`, `test_too_many_pages_pdf_rejected`, `test_oversize_image_rejected`, `test_empty_file_rejected`, `test_truncated_pdf_rejected`); 14 samples in `samples/` |
-| 2 | EICAR test file recognized and rejected by ClamAV | `test_eicar_rejected_by_real_clamav` — real clamd scan returns `('FOUND', 'Eicar-Test-Signature')`, validator maps it to `virus_detected` |
+| 1 | Encrypted PDFs, PDFs with JS, macro DOCX, zip bombs, renamed extensions each have a sample and are all rejected (pytest) | `test_encrypted_pdf_rejected`, `test_pdf_with_js_rejected`, `test_macro_docx_rejected`, `test_oversize_archive_docx_rejected`, `test_renamed_exe_as_pdf_rejected`, `test_renamed_jpg_as_pdf_rejected` + additional samples (`test_external_ole_docx_rejected`, `test_too_many_pages_pdf_rejected`, `test_oversize_image_rejected`, `test_empty_file_rejected`, `test_truncated_pdf_rejected`); 14 samples in `samples/` |
+| 2 | EICAR test file recognized and rejected by ClamAV | `test_eicar_rejected_by_real_clamav` — real clamd scan returns `('FOUND', 'Eicar-Test-Signature')`, validator maps it to `scan_positive` |
 | 3 | clamd unavailable -> file enters quarantine bin, quarantine state returned | `test_clamd_unavailable_quarantines` (mocked ConnectionError; file physically written to quarantine dir, `error_code=quarantined`, `quarantined=True`), `test_quarantine_audit_log_has_no_content_bytes` |
 | 4 | JPG has no EXIF field after storage | `test_jpg_stored_without_exif` (through the public entry; `result.sanitized_bytes` — the payload meant for storage — decodes with zero EXIF tags) + ExifTool before/after output below |
 
@@ -24,31 +24,33 @@ the client, protocol, and assertion path are identical.
 ```
 $ python -m pytest tests -v
 ============================= test session starts =============================
-platform win32 -- Python 3.13.14, pytest-9.2.0
-collected 20 items
+platform win32 -- Python 3.13.14, pytest-9.2.0, pluggy-1.7.0 -- python
+configfile: pytest.ini
+collecting ... collected 21 items
 
-tests/test_validator.py::test_encrypted_pdf_rejected PASSED              [  5%]
-tests/test_validator.py::test_pdf_with_js_rejected PASSED                [ 10%]
-tests/test_validator.py::test_macro_docx_rejected PASSED                 [ 15%]
-tests/test_validator.py::test_zip_bomb_docx_rejected PASSED              [ 20%]
-tests/test_validator.py::test_external_ole_docx_rejected PASSED          [ 25%]
-tests/test_validator.py::test_renamed_exe_as_pdf_rejected PASSED         [ 30%]
-tests/test_validator.py::test_renamed_jpg_as_pdf_rejected PASSED         [ 35%]
-tests/test_validator.py::test_oversize_image_rejected PASSED             [ 40%]
-tests/test_validator.py::test_too_many_pages_pdf_rejected PASSED         [ 45%]
-tests/test_validator.py::test_empty_file_rejected PASSED                 [ 50%]
-tests/test_validator.py::test_truncated_pdf_rejected PASSED              [ 55%]
-tests/test_validator.py::test_clean_60p_pdf_passes_content_gates PASSED  [ 60%]
-tests/test_validator.py::test_rejection_body_is_unified_shape PASSED     [ 65%]
-tests/test_validator.py::test_eicar_rejected_by_real_clamav PASSED       [ 70%]
-tests/test_validator.py::test_clean_file_passes_clamav PASSED            [ 75%]
-tests/test_validator.py::test_clamd_unavailable_quarantines PASSED       [ 80%]
-tests/test_validator.py::test_quarantine_audit_log_has_no_content_bytes PASSED [ 85%]
-tests/test_validator.py::test_jpg_stored_without_exif PASSED             [ 90%]
-tests/test_validator.py::test_audit_log_only_hash_and_reason PASSED      [ 95%]
-tests/test_validator.py::test_object_storage_write_never_happens_on_reject PASSED [100%]
+tests\test_validator.py::test_encrypted_pdf_rejected PASSED [  4%]
+tests\test_validator.py::test_pdf_with_js_rejected PASSED [  9%]
+tests\test_validator.py::test_macro_docx_rejected PASSED [ 14%]
+tests\test_validator.py::test_oversize_archive_docx_rejected PASSED [ 19%]
+tests\test_validator.py::test_external_ole_docx_rejected PASSED [ 23%]
+tests\test_validator.py::test_renamed_exe_as_pdf_rejected PASSED [ 28%]
+tests\test_validator.py::test_renamed_jpg_as_pdf_rejected PASSED [ 33%]
+tests\test_validator.py::test_oversize_image_rejected PASSED [ 38%]
+tests\test_validator.py::test_too_many_pages_pdf_rejected PASSED [ 42%]
+tests\test_validator.py::test_empty_file_rejected PASSED [ 47%]
+tests\test_validator.py::test_truncated_pdf_rejected PASSED [ 52%]
+tests\test_validator.py::test_renamed_zip_as_docx_rejected PASSED [ 57%]
+tests\test_validator.py::test_clean_60p_pdf_passes_content_gates PASSED [ 61%]
+tests\test_validator.py::test_rejection_body_is_unified_shape PASSED [ 66%]
+tests\test_validator.py::test_eicar_rejected_by_real_clamav PASSED [ 71%]
+tests\test_validator.py::test_clean_file_passes_clamav PASSED [ 76%]
+tests\test_validator.py::test_clamd_unavailable_quarantines PASSED [ 80%]
+tests\test_validator.py::test_quarantine_audit_log_has_no_content_bytes PASSED [ 85%]
+tests\test_validator.py::test_jpg_stored_without_exif PASSED [ 90%]
+tests\test_validator.py::test_audit_log_only_hash_and_reason PASSED [ 95%]
+tests\test_validator.py::test_object_storage_write_never_happens_on_reject PASSED [100%]
 
-============================= 20 passed in 1.96s ==============================
+============================= 21 passed in 7.42s ==============================
 ```
 
 (A second run after adding the renamed-zip-as-docx sample reports

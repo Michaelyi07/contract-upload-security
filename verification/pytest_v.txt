@@ -1,0 +1,29 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.14, pytest-9.2.0, pluggy-1.7.0 -- D:\tmp\delivery-venvs\1907\Scripts\python.exe
+rootdir: D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security
+configfile: pytest.ini
+collecting ... collected 21 items
+
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_encrypted_pdf_rejected PASSED [  4%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_pdf_with_js_rejected PASSED [  9%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_macro_docx_rejected PASSED [ 14%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_oversize_archive_docx_rejected PASSED [ 19%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_external_ole_docx_rejected PASSED [ 23%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_renamed_exe_as_pdf_rejected PASSED [ 28%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_renamed_jpg_as_pdf_rejected PASSED [ 33%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_oversize_image_rejected PASSED [ 38%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_too_many_pages_pdf_rejected PASSED [ 42%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_empty_file_rejected PASSED [ 47%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_truncated_pdf_rejected PASSED [ 52%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_renamed_zip_as_docx_rejected PASSED [ 57%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_clean_60p_pdf_passes_content_gates PASSED [ 61%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_rejection_body_is_unified_shape PASSED [ 66%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_eicar_rejected_by_real_clamav PASSED [ 71%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_clean_file_passes_clamav PASSED [ 76%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_clamd_unavailable_quarantines PASSED [ 80%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_quarantine_audit_log_has_no_content_bytes PASSED [ 85%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_jpg_stored_without_exif PASSED [ 90%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_audit_log_only_hash_and_reason PASSED [ 95%]
+D:\WorkBuddyProjects\clawhunt\deliverables\1907_contract_security\tests\test_validator.py::test_object_storage_write_never_happens_on_reject PASSED [100%]
+
+============================= 21 passed in 7.42s ==============================

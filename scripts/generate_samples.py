@@ -75,7 +75,7 @@ def _macro_docx(path: Path) -> None:
         zf.writestr("word/vbaProject.bin", b"\x00" * 2048)  # fake vba container
 
 
-def _zip_bomb_docx(path: Path, target_uncompressed: int) -> None:
+def _oversize_archive_docx(path: Path, target_uncompressed: int) -> None:
     """A docx whose *declared* uncompressed content exceeds the 100MB cap.
 
     The members are highly compressible (zeros), so the file itself stays tiny
@@ -163,7 +163,7 @@ def main() -> None:
     _pdf_with_js(SAMPLES / "pdf_with_js.pdf")
     _pdf_61_pages(SAMPLES / "too_many_pages_61p.pdf")
     _macro_docx(SAMPLES / "macro_docx.docx")
-    _zip_bomb_docx(SAMPLES / "zip_bomb.docx", 110 * 1024 * 1024)
+    _oversize_archive_docx(SAMPLES / "oversize_archive.docx", 110 * 1024 * 1024)
     _external_ole_docx(SAMPLES / "external_ole.docx")
     _big_image(SAMPLES / "oversize_8001x100.jpg", 8001, 100)
     _small_jpg_with_exif(SAMPLES / "photo_with_exif.jpg")

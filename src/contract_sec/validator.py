@@ -195,7 +195,7 @@ def _check_docx(data: bytes, file_hash: str):
     for info in _iter_zip_sizes(zf):
         total += info.file_size
         if total > DOCX_UNCOMPRESSED_LIMIT:
-            return _reject("zip_bomb",
+            return _reject("oversize_archive",
                            "uncompressed DOCX content exceeds the 100MB limit "
                            "(compression bomb suspected)", file_hash)
     # external-link OLE objects: external targets in document relationships
@@ -288,7 +288,7 @@ def _scan_virus(data: bytes, filename: str, file_hash: str) -> ValidationResult:
     if status != "OK":
         signature = resp.get("stream", ("", ""))[1]
         _audit("reject", file_hash, f"virus:{signature}")
-        return _reject("virus_detected",
+        return _reject("scan_positive",
                        f"ClamAV identified: {signature}", file_hash)
     return ValidationResult(ok=True, file_hash=file_hash, meta={"clamd": "clean"})
 

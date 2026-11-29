@@ -61,8 +61,8 @@ def test_macro_docx_rejected():
     _reject("docx_macro")(_validate_sample("macro_docx.docx"))
 
 
-def test_zip_bomb_docx_rejected():
-    _reject("zip_bomb")(_validate_sample("zip_bomb.docx"))
+def test_oversize_archive_docx_rejected():
+    _reject("oversize_archive")(_validate_sample("oversize_archive.docx"))
 
 
 def test_external_ole_docx_rejected():
@@ -117,7 +117,7 @@ def test_rejection_body_is_unified_shape():
         ("encrypted.pdf", "pdf_encrypted"),
         ("pdf_with_js.pdf", "pdf_forbidden_action"),
         ("macro_docx.docx", "docx_macro"),
-        ("zip_bomb.docx", "zip_bomb"),
+        ("oversize_archive.docx", "oversize_archive"),
         ("renamed_exe_as_pdf.pdf", "extension_mismatch"),
     ]:
         r = _validate_sample(name)
@@ -145,7 +145,7 @@ def test_eicar_rejected_by_real_clamav():
     raw = (SAMPLES / "eicar.txt").read_bytes()
     result = _scan_virus(raw, "eicar.txt", "0" * 64)
     assert not result.ok
-    assert result.error_code == "virus_detected"
+    assert result.error_code == "scan_positive"
     assert "EICAR" in (result.message or "").upper()
 
 
