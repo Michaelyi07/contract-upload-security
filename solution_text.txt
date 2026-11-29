@@ -6,10 +6,10 @@ Delivery commit: @HEAD@
 - `src/contract_sec/validator.py` — `validate_contract_file(stream, filename) -> ValidationResult`, the security gate that runs before any object-storage write (integration point: the upload endpoint of the upstream order calls this function first). Gates in execution order:
   1. magic bytes vs declared extension (`%PDF-`, `PK\x03\x04`, JPEG `\xff\xd8\xff`, PNG, plus `MZ`/ELF executable detection) -> `extension_mismatch` on mismatch, `unsupported_type` when unrecognized;
   2. PDF (pypdf): encrypted -> `pdf_encrypted` ("remove the password and re-upload" guidance), `/JavaScript` `/JS` `/Launch` `/SubmitForm` actions in the catalog, `/OpenAction`, or page annotations -> `pdf_forbidden_action`, more than 60 pages -> `pdf_too_many_pages`, unparseable -> `pdf_corrupt`;
-  3. DOCX (zip inspection): `word/vbaProject.bin` -> `docx_macro`, external-target OLE relationships or `word/embeddings/` entries -> `docx_external_ole`, streamed accounting of declared uncompressed sizes (incremental ZipInfo reads, the bomb is never buffered) over 100 MB -> `zip_bomb`;
+  3. DOCX (zip inspection): word/vbaProject.bin -> `docx_macro`, external-target OLE relationships or `word/embeddings/` entries -> `docx_external_ole`, streamed accounting of declared uncompressed sizes (incremental ZipInfo reads, the bomb is never buffered) over 100 MB -> `zip_bomb`;
   4. images (Pillow): either side over 8000 px -> `image_too_large` (rejected before full-image decode cost); otherwise EXIF metadata is stripped and the sanitized bytes are what continue down the pipeline (`result.sanitized_bytes` is the payload meant for storage);
   5. virus scan via clamd (`python-clamd`, `CLAMD_HOST`/`CLAMD_PORT`/`CLAMD_TIMEOUT` env vars, default timeout 30 s): `FOUND` -> `virus_detected` with the signature name; clamd unreachable -> file written to the quarantine bin (`QUARANTINE_DIR`), result `quarantined=True`/`error_code=quarantined`, contract marked `quarantine`, identification pipeline skipped; scan timeout -> `virus_scan_failed`.
-- The security audit log (`contract_sec.audit` logger) records the file's SHA-256 hash + reason only — never file content (asserted by tests).
+- The security audit log (contract_sec.audit logger) records the file's SHA-256 hash + reason only — never file content (asserted by tests).
 - `samples/` (15 abnormal/behavioral samples, all homemade; the only virus sample is the EICAR test string) + `scripts/generate_samples.py` (regenerates them); `tests/test_validator.py` (21 tests); `docker-compose.yml` (clamav/clamd container, port 3310, stream limits aligned with the 100 MB rules); `README.md`; `VERIFICATION.md`.
 
 ## Acceptance criteria mapping
@@ -56,7 +56,7 @@ tests/test_validator.py::test_object_storage_write_never_happens_on_reject PASSE
 ============================= 20 passed in 1.96s ==============================
 ```
 
-(A second run after adding the renamed-zip-as-docx sample reports `21 passed in 7.05s`; the full raw output of that run is kept in `verification/pytest_raw.txt`.)
+(A second run after adding the renamed-zip-as-docx sample reports 21 passed in 7.05s.)
 
 ClamAV engine check (real daemon, before the suite):
 
@@ -70,4 +70,4 @@ VERSION: ClamAV 1.5.5/28195/Sun Nov 29 05:42:08 2026
 EICAR SCAN: {'stream': ('FOUND', 'Eicar-Test-Signature')}
 ```
 
-Reproducible locally: `pip install -r requirements.txt`, `docker compose up -d clamd` (or any clamd on port 3310), then `python -m pytest tests -v`.
+Reproducible locally: pip install -r requirements.txt, docker compose up -d clamd (or any clamd on port 3310), then python -m pytest tests -v.

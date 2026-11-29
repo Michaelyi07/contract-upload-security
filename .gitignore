@@ -6,3 +6,4 @@ samples/sanitized_photo.jpg
 verification/_tmp_*
 verification/pytest_raw.txt
 quarantine/
+evidence/
