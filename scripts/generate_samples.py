@@ -135,6 +135,12 @@ def _renamed_jpg_as_pdf(path: Path) -> None:
     (SAMPLES / "renamed_jpg_as_pdf.pdf").write_bytes(data)
 
 
+def _renamed_zip_as_docx(path: Path) -> None:
+    # a plain zip (not a docx container) renamed to .docx — no word/document.xml
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("readme.txt", "just an archive, not an office document")
+
+
 def _empty_file(path: Path) -> None:
     path.write_bytes(b"")
 
@@ -166,6 +172,7 @@ def main() -> None:
     _empty_file(SAMPLES / "empty.pdf")
     _truncated_pdf(SAMPLES / "truncated.pdf")
     _eicar(SAMPLES / "eicar.txt")
+    _renamed_zip_as_docx(SAMPLES / "renamed_zip_as_docx.docx")
     for p in sorted(SAMPLES.iterdir()):
         print(f"{p.name:32s} {p.stat().st_size:>10,d} bytes")
 

@@ -93,11 +93,22 @@ def test_truncated_pdf_rejected():
     _reject("pdf_corrupt")(_validate_sample("truncated.pdf"))
 
 
+def test_renamed_zip_as_docx_rejected():
+    _reject("docx_corrupt")(_validate_sample("renamed_zip_as_docx.docx"))
+
+
 def test_clean_60p_pdf_passes_content_gates():
-    """At the 60-page boundary (61 would fail); virus scan may reject/quarantine
-    depending on clamd availability, so only assert the page gate passed."""
+    """Boundary check at 60 pages: the 60-page sample must reach the virus
+    scan layer (i.e. it was NOT rejected by any content gate: no
+    pdf_encrypted / pdf_forbidden_action / pdf_too_many_pages /
+    pdf_corrupt / extension_mismatch / unsupported_type)."""
     result = _validate_sample("clean_60p.pdf")
-    assert result.error_code != "pdf_too_many_pages"
+    content_gate_codes = {
+        "pdf_encrypted", "pdf_forbidden_action", "pdf_too_many_pages",
+        "pdf_corrupt", "extension_mismatch", "unsupported_type",
+    }
+    assert result.error_code not in content_gate_codes, \
+        f"60-page sample hit content gate: {result.error_code}"
 
 
 def test_rejection_body_is_unified_shape():
@@ -197,12 +208,13 @@ def test_quarantine_audit_log_has_no_content_bytes(tmp_path, monkeypatch, caplog
 # ------------------------------------------------------------- AC 4: EXIF strip
 
 def test_jpg_stored_without_exif():
-    """The image sanitizer strips all EXIF metadata before storage;
-    (virus scanning happens after, tested separately)."""
-    from contract_sec.validator import _check_image
-    raw = (SAMPLES / "photo_with_exif.jpg").read_bytes()
-    result = _check_image(raw, "photo_with_exif.jpg", "0" * 64)
-    assert result.ok, f"{result.error_code}: {result.message}"
+    """AC 4 through the public entry: a clean small JPG passes every gate and
+    the final result carries EXIF-stripped bytes for storage. (clamd must be
+    reachable; if it is not, the file is quarantined and still carries the
+    sanitized payload, so both terminal states are accepted here.)"""
+    with open(SAMPLES / "photo_with_exif.jpg", "rb") as fh:
+        result = validate_contract_file(fh, "photo_with_exif.jpg")
+    assert result.sanitized_bytes, "sanitized payload must survive to the final result"
     from PIL import Image
     img = Image.open(io.BytesIO(result.sanitized_bytes))
     exif = img.getexif()

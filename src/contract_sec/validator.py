@@ -184,6 +184,10 @@ def _check_docx(data: bytes, file_hash: str):
     except zipfile.BadZipFile:
         return _reject("docx_corrupt", "DOCX is not a valid zip container", file_hash)
     names = zf.namelist()
+    if "word/document.xml" not in names:
+        return _reject("docx_corrupt",
+                       "zip content is not an Office Open XML document (word/document.xml missing)",
+                       file_hash)
     if any(name == "word/vbaProject.bin" for name in names):
         return _reject("docx_macro",
                        "DOCX contains VBA macros (vbaProject.bin)", file_hash)
@@ -267,12 +271,16 @@ def _scan_virus(data: bytes, filename: str, file_hash: str) -> ValidationResult:
     client = clamd.ClamdNetworkSocket(host=CLAMD_HOST, port=CLAMD_PORT, timeout=CLAMD_TIMEOUT)
     try:
         resp = client.instream(io.BytesIO(data))
-    except (ConnectionError, socket.error, OSError):
-        raise _QuarantineResult(_write_quarantine(data, filename, file_hash)) from None
-    except clamd.ConnectionError:
+    except (ConnectionError, socket.error, OSError, clamd.ConnectionError) as exc:
+        # a timeout would also arrive as socket.timeout (an OSError subclass);
+        # distinguish it: order requires "timeout 30s => failed", NOT quarantine
+        if isinstance(exc, (TimeoutError, socket.timeout)):
+            _audit("scan_failed", file_hash, "clamd timeout")
+            return _reject("virus_scan_failed",
+                           "virus scan timed out; file rejected", file_hash)
         raise _QuarantineResult(_write_quarantine(data, filename, file_hash)) from None
     except Exception as exc:
-        # clamd present but scanning failed (incl. our 30s socket timeout): treat as failure
+        # clamd present but scanning failed: treat as failure
         _audit("scan_failed", file_hash, f"clamd error: {type(exc).__name__}")
         return _reject("virus_scan_failed",
                        "virus scan failed; file rejected", file_hash)
@@ -291,7 +299,9 @@ def validate_contract_file(stream: BinaryIO, filename: str) -> ValidationResult:
     """Validate a contract upload stream before object-storage write.
 
     Returns ValidationResult; every rejection carries
-    {"error_code", "message"} semantics in its fields.
+    {"error_code", "message"} semantics in its fields. For images,
+    result.sanitized_bytes holds the EXIF-stripped payload meant for storage -
+    it survives through the virus-scan stage into the final result.
     """
     data = stream.read()
     file_hash = _sha256(data)
@@ -304,6 +314,8 @@ def validate_contract_file(stream: BinaryIO, filename: str) -> ValidationResult:
         return gate
 
     kind = _magic_type(data)
+    sanitized: bytes | None = None
+    extra_meta: dict = {}
     if kind == "pdf":
         gate = _check_pdf(data, file_hash)
         if gate is not None:
@@ -317,9 +329,20 @@ def validate_contract_file(stream: BinaryIO, filename: str) -> ValidationResult:
         if not result.ok:
             return result
         data = result.sanitized_bytes  # EXIF-stripped bytes go to the virus scan
-        result.meta["exif_stripped"] = True
+        sanitized = result.sanitized_bytes
+        extra_meta = dict(result.meta)
+        extra_meta["exif_stripped"] = True
 
     try:
-        return _scan_virus(data, filename, file_hash)
+        result = _scan_virus(data, filename, file_hash)
     except _QuarantineResult as qr:
-        return qr.result
+        result = qr.result
+        # quarantined bytes are the sanitized payload as well
+        if sanitized is not None:
+            result.sanitized_bytes = sanitized
+            result.meta.update(extra_meta)
+        return result
+    if sanitized is not None:
+        result.sanitized_bytes = sanitized
+        result.meta.update(extra_meta)
+    return result

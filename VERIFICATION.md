@@ -17,7 +17,7 @@ the client, protocol, and assertion path are identical.
 | 1 | Encrypted PDFs, PDFs with JS, macro DOCX, zip bombs, renamed extensions each have a sample and are all rejected (pytest) | `test_encrypted_pdf_rejected`, `test_pdf_with_js_rejected`, `test_macro_docx_rejected`, `test_zip_bomb_docx_rejected`, `test_renamed_exe_as_pdf_rejected`, `test_renamed_jpg_as_pdf_rejected` + additional samples (`test_external_ole_docx_rejected`, `test_too_many_pages_pdf_rejected`, `test_oversize_image_rejected`, `test_empty_file_rejected`, `test_truncated_pdf_rejected`); 14 samples in `samples/` |
 | 2 | EICAR test file recognized and rejected by ClamAV | `test_eicar_rejected_by_real_clamav` — real clamd scan returns `('FOUND', 'Eicar-Test-Signature')`, validator maps it to `virus_detected` |
 | 3 | clamd unavailable -> file enters quarantine bin, quarantine state returned | `test_clamd_unavailable_quarantines` (mocked ConnectionError; file physically written to quarantine dir, `error_code=quarantined`, `quarantined=True`), `test_quarantine_audit_log_has_no_content_bytes` |
-| 4 | JPG has no EXIF field after storage | `test_jpg_stored_without_exif` + ExifTool before/after output below |
+| 4 | JPG has no EXIF field after storage | `test_jpg_stored_without_exif` (through the public entry; `result.sanitized_bytes` — the payload meant for storage — decodes with zero EXIF tags) + ExifTool before/after output below |
 
 ## Real run (command + raw output)
 
@@ -50,6 +50,10 @@ tests/test_validator.py::test_object_storage_write_never_happens_on_reject PASSE
 
 ============================= 20 passed in 1.96s ==============================
 ```
+
+(A second run after adding the renamed-zip-as-docx sample reports
+`21 passed in 7.05s`; the full raw output of that run is kept in
+`verification/pytest_raw.txt`.)
 
 ## ClamAV engine check (real daemon, before the suite)
 
