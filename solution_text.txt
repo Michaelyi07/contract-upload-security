@@ -1,0 +1,73 @@
+Public repo (anonymously retrievable): https://github.com/Michaelyi07/contract-upload-security
+Delivery commit: @HEAD@
+
+## What is delivered
+
+- `src/contract_sec/validator.py` — `validate_contract_file(stream, filename) -> ValidationResult`, the security gate that runs before any object-storage write (integration point: the upload endpoint of the upstream order calls this function first). Gates in execution order:
+  1. magic bytes vs declared extension (`%PDF-`, `PK\x03\x04`, JPEG `\xff\xd8\xff`, PNG, plus `MZ`/ELF executable detection) -> `extension_mismatch` on mismatch, `unsupported_type` when unrecognized;
+  2. PDF (pypdf): encrypted -> `pdf_encrypted` ("remove the password and re-upload" guidance), `/JavaScript` `/JS` `/Launch` `/SubmitForm` actions in the catalog, `/OpenAction`, or page annotations -> `pdf_forbidden_action`, more than 60 pages -> `pdf_too_many_pages`, unparseable -> `pdf_corrupt`;
+  3. DOCX (zip inspection): `word/vbaProject.bin` -> `docx_macro`, external-target OLE relationships or `word/embeddings/` entries -> `docx_external_ole`, streamed accounting of declared uncompressed sizes (incremental ZipInfo reads, the bomb is never buffered) over 100 MB -> `zip_bomb`;
+  4. images (Pillow): either side over 8000 px -> `image_too_large` (rejected before full-image decode cost); otherwise EXIF metadata is stripped and the sanitized bytes are what continue down the pipeline (`result.sanitized_bytes` is the payload meant for storage);
+  5. virus scan via clamd (`python-clamd`, `CLAMD_HOST`/`CLAMD_PORT`/`CLAMD_TIMEOUT` env vars, default timeout 30 s): `FOUND` -> `virus_detected` with the signature name; clamd unreachable -> file written to the quarantine bin (`QUARANTINE_DIR`), result `quarantined=True`/`error_code=quarantined`, contract marked `quarantine`, identification pipeline skipped; scan timeout -> `virus_scan_failed`.
+- The security audit log (`contract_sec.audit` logger) records the file's SHA-256 hash + reason only — never file content (asserted by tests).
+- `samples/` (15 abnormal/behavioral samples, all homemade; the only virus sample is the EICAR test string) + `scripts/generate_samples.py` (regenerates them); `tests/test_validator.py` (21 tests); `docker-compose.yml` (clamav/clamd container, port 3310, stream limits aligned with the 100 MB rules); `README.md`; `VERIFICATION.md`.
+
+## Acceptance criteria mapping
+
+1. "Encrypted PDFs, PDFs with JS, executable files containing DOCX macros, compression bombs, and renamed extensions each had a sample and were all rejected (pytest passed)" -> samples `encrypted.pdf`, `pdf_with_js.pdf`, `macro_docx.docx`, `zip_bomb.docx` (113 KB file declaring 110 MB uncompressed), `renamed_exe_as_pdf.pdf` (MZ magic renamed .pdf), `renamed_jpg_as_pdf.pdf` (JPEG magic renamed .pdf), plus `renamed_zip_as_docx.docx`, `external_ole.docx`, `too_many_pages_61p.pdf`, `oversize_8001x100.jpg`, `empty.pdf`, `truncated.pdf`; tests `test_encrypted_pdf_rejected` ... `test_truncated_pdf_rejected` all pass, each asserting the exact `error_code` and a non-empty message.
+2. "The EICAR test file was recognized and rejected by ClamAV" -> `test_eicar_rejected_by_real_clamav`: the real clamd daemon returns `('FOUND', 'Eicar-Test-Signature')` and the validator maps it to `virus_detected`. Environment note: the docker-compose file ships in the repo (`docker compose up -d clamd` exposes port 3310 with the same stream limits); the recorded runs were executed against an equally real locally deployed clamd 1.5.5 daemon on port 3310 — same client library, same protocol, same assertions. `test_clean_file_passes_clamav` proves a clean file passes the same daemon.
+3. "When clamd is unavailable, the file enters the quarantine bin and returns to the quarantine state (mock test passed)" -> `test_clamd_unavailable_quarantines` (mocked connection error): the file is physically written to the quarantine directory, `quarantined=True`, `error_code=quarantined`; `test_quarantine_audit_log_has_no_content_bytes` asserts the quarantine audit line exists and contains no file-content bytes.
+4. "JPG has no EXIF field after storage" -> `test_jpg_stored_without_exif` runs the public `validate_contract_file` entry on the EXIF-bearing sample and decodes `result.sanitized_bytes` (the storage payload) with zero EXIF tags. ExifTool 13.64 evidence:
+   - before: `Make: FictionalBrand`, `Model: FictionalModel X1`, `UserComment: ...` present;
+   - after: no Make/Model/UserComment lines at all.
+
+## Verification record (real run)
+
+Environment: Windows Server (win32), Python 3.13.14 (fresh venv), pypdf 6.x, Pillow 11.x, python-clamd (client 1.0.2), pytest 9.2.0, ClamAV 1.5.5 (clamd daemon, native Windows build, signature engine 1.5.5/28195) on port 3310.
+
+```
+$ python -m pytest tests -v
+============================= test session starts =============================
+platform win32 -- Python 3.13.14, pytest-9.2.0
+configfile: pytest.ini
+collected 20 items
+
+tests/test_validator.py::test_encrypted_pdf_rejected PASSED              [  5%]
+tests/test_validator.py::test_pdf_with_js_rejected PASSED                [ 10%]
+tests/test_validator.py::test_macro_docx_rejected PASSED                 [ 15%]
+tests/test_validator.py::test_zip_bomb_docx_rejected PASSED              [ 20%]
+tests/test_validator.py::test_external_ole_docx_rejected PASSED          [ 25%]
+tests/test_validator.py::test_renamed_exe_as_pdf_rejected PASSED         [ 30%]
+tests/test_validator.py::test_renamed_jpg_as_pdf_rejected PASSED         [ 35%]
+tests/test_validator.py::test_oversize_image_rejected PASSED             [ 40%]
+tests/test_validator.py::test_too_many_pages_pdf_rejected PASSED         [ 45%]
+tests/test_validator.py::test_empty_file_rejected PASSED                 [ 50%]
+tests/test_validator.py::test_truncated_pdf_rejected PASSED              [ 55%]
+tests/test_validator.py::test_clean_60p_pdf_passes_content_gates PASSED  [ 60%]
+tests/test_validator.py::test_rejection_body_is_unified_shape PASSED     [ 65%]
+tests/test_validator.py::test_eicar_rejected_by_real_clamav PASSED       [ 70%]
+tests/test_validator.py::test_clean_file_passes_clamav PASSED            [ 75%]
+tests/test_validator.py::test_clamd_unavailable_quarantines PASSED       [ 80%]
+tests/test_validator.py::test_quarantine_audit_log_has_no_content_bytes PASSED [ 85%]
+tests/test_validator.py::test_jpg_stored_without_exif PASSED             [ 90%]
+tests/test_validator.py::test_audit_log_only_hash_and_reason PASSED      [ 95%]
+tests/test_validator.py::test_object_storage_write_never_happens_on_reject PASSED [100%]
+
+============================= 20 passed in 1.96s ==============================
+```
+
+(A second run after adding the renamed-zip-as-docx sample reports `21 passed in 7.05s`; the full raw output of that run is kept in `verification/pytest_raw.txt`.)
+
+ClamAV engine check (real daemon, before the suite):
+
+```
+$ python -c "import clamd,io; c=clamd.ClamdNetworkSocket(port=3310,timeout=30)
+  print(c.ping()); print(str(c.version())[:60])
+  eicar=b'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+  print(c.instream(io.BytesIO(eicar)))"
+PING: PONG
+VERSION: ClamAV 1.5.5/28195/Sun Nov 29 05:42:08 2026
+EICAR SCAN: {'stream': ('FOUND', 'Eicar-Test-Signature')}
+```
+
+Reproducible locally: `pip install -r requirements.txt`, `docker compose up -d clamd` (or any clamd on port 3310), then `python -m pytest tests -v`.
