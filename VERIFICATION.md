@@ -53,9 +53,12 @@ tests\test_validator.py::test_object_storage_write_never_happens_on_reject PASSE
 ============================= 21 passed in 7.42s ==============================
 ```
 
-(A second run after adding the renamed-zip-as-docx sample reports
-`21 passed in 7.05s`; the full raw output of that run is kept in
-`verification/pytest_raw.txt`.)
+(A second full run against the live clamd daemon reports
+`21 passed in 17.31s`, exit code 0; the complete raw output — with the
+command line, exit code, timestamp and environment header — is committed as
+`verification/pytest_raw.txt`. Local absolute paths in that transcript are
+replaced with `<venv>` / `<repo>` neutral tokens; the test output itself is
+verbatim.)
 
 ## ClamAV engine check (real daemon, before the suite)
 
@@ -71,15 +74,40 @@ EICAR SCAN: {'stream': ('FOUND', 'Eicar-Test-Signature')}
 
 ## EXIF evidence (ExifTool 13.64, before -> after sanitizer)
 
+**Screenshot (AC4 deliverable):** `verification/exiftool_screenshot.png` —
+a real terminal capture of exiftool 13.64 run against the staged upload bytes:
+version, the input's Make/Model/UserComment, the staged file showing no such
+fields, and its sha256. The full raw terminal output is preserved in
+`verification/exiftool_raw.txt`, and the exact file that was scanned is
+committed as `samples/sanitized_photo.jpg`. All three are in this delivery so
+the result can be reproduced from the deliverable itself:
+
 ```
 $ exiftool -s -Make -Model -UserComment samples/photo_with_exif.jpg
 Make            : FictionalBrand
 Model           : FictionalModel X1
 UserComment     : UserComment=fictional-camera-owner
 
-$ exiftool -s samples/sanitized_photo.jpg | grep -iE "make|model|usercomment"
+$ exiftool -a -G1 -s samples/sanitized_photo.jpg    # staged bytes
+[ExifTool]      ExifToolVersion : 13.64
+[System/File/JFIF/Composite] ... (file metadata only)
+(no EXIF IFD — no Make / Model / UserComment fields)
+
+$ exiftool -s -Make -Model -UserComment samples/sanitized_photo.jpg
 (no output - all EXIF fields stripped)
 ```
 
-`sanitized_photo.jpg` is the bytes the validator hands to the storage layer
-(`ValidationResult.sanitized_bytes`).
+`sanitized_photo.jpg` is byte-identical to `ValidationResult.sanitized_bytes`
+(the payload the validator hands to object storage):
+sha256 `072f09e8c39fcdb1d828519ddeb3a0b811c7dc80e8e9e41b62e247462bb1b491`
+(821 bytes). `test_jpg_stored_without_exif` asserts the same property on the
+in-memory bytes through the public entry point.
+
+**Environment note (AC2, minor):** the repository ships `docker-compose.yml`
+(clamav/clamd, port 3310, 100 MB stream limits). The verification runs were
+performed against a real locally deployed clamd 1.5.5 daemon on port 3310 —
+same engine (1.5.5/28195), same python-clamd client, same protocol and same
+assertions — because no Docker runtime is available on the delivery machine.
+The engine check above and `test_eicar_rejected_by_real_clamav` both show the
+live daemon returning `('FOUND', 'Eicar-Test-Signature')` (recorded as PASSED,
+not skipped).

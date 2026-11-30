@@ -2,9 +2,10 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-samples/sanitized_photo.jpg
 verification/_tmp_*
-verification/pytest_raw.txt
 quarantine/
 evidence/
 verification/pytest_v.txt
+# NOTE: samples/sanitized_photo.jpg and verification/pytest_raw.txt are
+# DELIVERY EVIDENCE (AC4 / AC2) and MUST stay git-tracked — do not re-add them
+# to .gitignore. See SOP "evidence files excluded by .gitignore" incident.

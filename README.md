@@ -54,6 +54,12 @@ Every rejection carries the unified `{"error_code", "message"}` pair in its
 fields. The security audit log (`contract_sec.audit` logger) records the
 file's SHA-256 hash + reason **only** — never file content.
 
+The `quarantine/` directory is a **runtime output** (gitignored): when clamd
+is unreachable, `test_clamd_unavailable_quarantines` writes a copy of the
+rejected file there and asserts its audit line contains no content bytes.
+Any files present in that directory are forensic leftovers of a local test
+run, not delivery artefacts; they are excluded from the repository.
+
 ## Run & test
 
 ```bash

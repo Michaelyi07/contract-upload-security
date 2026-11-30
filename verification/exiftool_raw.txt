@@ -1,0 +1,40 @@
+# exiftool 13.64 — EXIF before/after on staged bytes
+# generated: 2026-11-30T04:28:26Z
+# input  = samples/photo_with_exif.jpg (upload)
+# output = samples/sanitized_photo.jpg (byte-identical to ValidationResult.sanitized_bytes, sha256 072f09e8...)
+
+$ perl exiftool -ver
+13.64
+
+$ exiftool -s -Make -Model -UserComment samples/photo_with_exif.jpg
+Make                            : FictionalBrand
+Model                           : FictionalModel X1
+UserComment                     : UserComment=fictional-camera-owner
+
+$ exiftool -a -G1 -s samples/sanitized_photo.jpg   # staged bytes
+[ExifTool]      ExifToolVersion                 : 13.64
+[System]        FileName                        : sanitized_photo.jpg
+[System]        Directory                       : samples
+[System]        FileSize                        : 821 bytes
+[System]        FileModifyDate                  : 2026:11:29 12:38:56+08:00
+[System]        FileAccessDate                  : 2026:11:30 12:28:27+08:00
+[System]        FileInodeChangeDate             : 2026:11:29 12:38:56+08:00
+[System]        FilePermissions                 : -rw-r--r--
+[File]          FileType                        : JPEG
+[File]          FileTypeExtension               : jpg
+[File]          MIMEType                        : image/jpeg
+[File]          ImageWidth                      : 120
+[File]          ImageHeight                     : 90
+[File]          EncodingProcess                 : Baseline DCT, Huffman coding
+[File]          BitsPerSample                   : 8
+[File]          ColorComponents                 : 3
+[File]          YCbCrSubSampling                : YCbCr4:2:0 (2 2)
+[JFIF]          JFIFVersion                     : 1.01
+[JFIF]          ResolutionUnit                  : None
+[JFIF]          XResolution                     : 1
+[JFIF]          YResolution                     : 1
+[Composite]     ImageSize                       : 120x90
+[Composite]     Megapixels                      : 0.011
+
+$ exiftool -s -Make -Model -UserComment samples/sanitized_photo.jpg   # (expect no output)
+(no output — no EXIF fields present)
