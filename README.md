@@ -75,8 +75,10 @@ python -m pytest tests -v
 
 `docker-compose.yml` pins `clamav/clamav:1.5.5` (the retired `clamav/clamd`
 image has been replaced by the project's current official image, same port
-3310 / same protocol / same 100 MB stream limits) and probes the healthcheck
-on `127.0.0.1` because `localhost` resolves to `::1` inside that container.
+3310 / same protocol / same 100 MB stream limits), publishes that port on the
+loopback interface only (clamd has no authentication of its own) and probes
+the healthcheck on `127.0.0.1` because `localhost` resolves to `::1` inside
+that container.
 
 The EICAR test string (`samples/eicar.txt`) is the only virus sample in the
 repo, per the order's constraint; all other samples are homemade and

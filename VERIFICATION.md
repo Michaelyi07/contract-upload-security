@@ -4,7 +4,8 @@ Environment for every run below: Ubuntu 24.04.4 LTS (kernel 6.8.0-101-generic,
 x86_64) with **Docker 29.1.3 + Docker Compose 2.40.3**. ClamAV is the `clamd`
 service defined by this repository's `docker-compose.yml` — image
 `clamav/clamav:1.5.5` (digest `sha256:cc5dfc09…`), container
-`verify1907-clamd-1`, port 3310 published, healthcheck `healthy`. The daemon
+`verify1907-clamd-1`, port 3310 published on the loopback interface only,
+healthcheck `healthy`. The daemon
 reports `ClamAV 1.5.5/28196/Sun Nov 29 06:25:42 2026`, signature database
 `main.cvd` + `bytecode.cvd` shipped in the image with `daily.cld` refreshed by
 the container's `freshclam` at startup.
@@ -14,13 +15,16 @@ Python 3.12.3 (fresh venv): pypdf 7.2.0, Pillow 13.0.0, python-clamd client
 bytes it scanned are re-derived byte-identically in the docker-compose run
 (sha256 `072f09e8…b491`, see AC4).
 
-Two notes about the compose file, both required to make `docker compose up`
-work today:
+Three notes about the compose file:
 
 - `clamav/clamd` has been retired from Docker Hub (the registry now answers
   `object not found` for it), so the file pins `clamav/clamav:1.5.5` — the
   project's current official image, serving clamd on the same port 3310 with
-  the same protocol and the same stream limits.
+  the same protocol and the same stream limits. Pinning the exact version also
+  keeps the engine reproducible (`ClamAV 1.5.5/28196` in the transcript).
+- The port is published as `127.0.0.1:3310:3310` instead of `3310:3310`: the
+  validator always talks to clamd over loopback, and clamd has no
+  authentication of its own, so it must not be reachable from the network.
 - The image's bundled `clamdcheck.sh` probes `localhost`, which resolves to
   `::1` inside this container while clamd listens on IPv4 only, so the
   healthcheck probes `127.0.0.1:3310` directly. The daemon, port, limits
@@ -39,8 +43,8 @@ work today:
 
 ```
 $ docker compose ps
-NAME                 IMAGE                 COMMAND   SERVICE   CREATED              STATUS                        PORTS
-verify1907-clamd-1   clamav/clamav:1.5.5   "/init"   clamd     About a minute ago   Up About a minute (healthy)   0.0.0.0:3310->3310/tcp, [::]:3310->3310/tcp, 7357/tcp
+NAME                 IMAGE                 COMMAND   SERVICE   CREATED          STATUS                    PORTS
+verify1907-clamd-1   clamav/clamav:1.5.5   "/init"   clamd     40 seconds ago   Up 40 seconds (healthy)   127.0.0.1:3310->3310/tcp, 7357/tcp
 
 $ docker compose exec clamd clamdscan --version
 ClamAV 1.5.5/28196/Sun Nov 29 06:25:42 2026
@@ -88,10 +92,10 @@ tests/test_validator.py::test_jpg_stored_without_exif PASSED             [ 90%]
 tests/test_validator.py::test_audit_log_only_hash_and_reason PASSED      [ 95%]
 tests/test_validator.py::test_object_storage_write_never_happens_on_reject PASSED [100%]
 
-============================== 21 passed in 1.26s ==============================
+============================== 21 passed in 1.38s ==============================
 
 EXIT CODE: 0
-captured: 2026-12-01T04:42:21Z
+captured: 2026-12-01T04:50:24Z
 ```
 
 `verification/pytest_raw.txt` is the complete transcript of that run:
