@@ -1,6 +1,8 @@
 services:
   clamd:
-    image: clamav/clamd:latest
+    # clamav/clamd was retired upstream; clamav/clamav:1.5.5 is the project's
+    # current official image and serves clamd on the same port/protocol.
+    image: clamav/clamav:1.5.5
     ports:
       - "3310:3310"
     environment:
@@ -14,4 +16,6 @@ services:
       test: ["CMD", "clamdcheck.sh"]
       interval: 10s
       timeout: 5s
-      retries: 12
+      retries: 30
+      # first start downloads the signature database before clamd listens
+      start_period: 300s
