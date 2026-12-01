@@ -27,14 +27,34 @@ All refusals return the unified `{error_code, message}` pair and write an audit 
   - `verification/pytest_negative_control.txt` — with `docker compose stop clamd` both clamd-dependent tests SKIP, so the pass above provably binds to the compose daemon.
 - Run host: Ubuntu 24.04.4 LTS, Docker 29.1.3, Docker Compose 2.40.3, Python 3.12.3 venv (pypdf 7.2.0, Pillow 13.0.0, python-clamd 1.0.2); image `clamav/clamav:1.5.5` (digest sha256:cc5dfc09...).
 
-## Notes on the compose file
+## The compose file, in full (as committed)
 
-All three are already applied and committed at the delivery commit above — `docker compose up -d` works as-is, no manual step:
+```yaml
+services:
+  clamd:
+    image: clamav/clamav:1.5.5
+    ports:
+      - "127.0.0.1:3310:3310"
+    environment:
+      CLAMD_CONF_TCPAddr: 0.0.0.0
+      CLAMD_CONF_TCPSocket: "3310"
+      CLAMD_CONF_MaxScanSize: "100M"
+      CLAMD_CONF_MaxFileSize: "100M"
+      CLAMD_CONF_StreamMaxLength: "100M"
+    healthcheck:
+      test: ["CMD-SHELL", "echo PING | nc -w 5 127.0.0.1 3310 | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 300s
+```
 
-1. The service is pinned to `clamav/clamav:1.5.5`, the project's current official image (the older `clamav/clamd` name has been retired from Docker Hub); same port 3310, same protocol, same 100 MB stream limits, and an exact version keeps the engine reproducible.
-2. The port is published as `127.0.0.1:3310:3310`, loopback only: the validator always dials clamd over loopback and the daemon has no authentication of its own, so it is not reachable from the network.
-3. The healthcheck probes `127.0.0.1:3310` instead of the image helper's `localhost`, because `localhost` resolves to `::1` inside that container while clamd listens on IPv4 only; that is what makes `docker compose ps` report `healthy`.
+Why these three choices — all already committed, so `docker compose up -d` works as-is with no manual step:
 
-All three are written up in `VERIFICATION.md` ("Notes on the compose file"). Nothing else changed in this round: same validator code, same samples, same 21 tests, same AC1/AC3/AC4 evidence. The EXIF artefact still agrees with the code — the sanitized payload was re-derived in this run with the same sha256 `072f09e8...b491` (821 bytes).
+1. Image pinned to `clamav/clamav:1.5.5`, the ClamAV project's current official image on Docker Hub (the older `clamav/clamd` name has been retired upstream). It serves clamd on the same port 3310 with the same protocol and the same 100 MB stream limits; the exact tag plus digest `sha256:cc5dfc09...` makes the engine reproducible (`ClamAV 1.5.5/28196` in the transcript).
+2. Port published as `127.0.0.1:3310:3310`, loopback only: the validator always dials clamd over loopback and the daemon has no authentication of its own, so it is not reachable from the network.
+3. The healthcheck pings the daemon with the ClamAV wire command (`PING` -> `PONG`) over `127.0.0.1` rather than using the image helper's `localhost`, because `localhost` resolves to `::1` inside that container while clamd listens on IPv4 only — this is what makes `docker compose ps` report `healthy`; `start_period: 300s` covers the signature-database refresh before clamd starts listening.
+
+The same three points are written up in `VERIFICATION.md` ("Notes ... about the compose file"). Nothing else changed in this round: same validator code, same samples, same 21 tests, same AC1/AC3/AC4 evidence. The EXIF artefact still agrees with the code — the sanitized payload was re-derived in this run with the same sha256 `072f09e8...b491` (821 bytes).
 
 Reproduce: `pip install -r requirements.txt`, `docker compose up -d` (wait for `healthy`), `python -m pytest tests -v`.
