@@ -1,0 +1,4 @@
+# Verification transcripts are captured verbatim from the machine that ran the
+# tests; keep their exact bytes (no CRLF conversion) so the committed evidence
+# matches what the terminal produced.
+verification/*.txt -text
