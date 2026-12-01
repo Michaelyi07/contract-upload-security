@@ -13,7 +13,9 @@ services:
       CLAMD_CONF_MaxFileSize: "100M"
       CLAMD_CONF_StreamMaxLength: "100M"
     healthcheck:
-      test: ["CMD", "clamdcheck.sh"]
+      # The image's clamdcheck.sh probes "localhost", which resolves to ::1 in
+      # this container while clamd listens on IPv4 only, so probe 127.0.0.1.
+      test: ["CMD-SHELL", "echo PING | nc -w 5 127.0.0.1 3310 | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 30
