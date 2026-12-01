@@ -15,7 +15,7 @@ All refusals return the unified `{error_code, message}` pair and write an audit 
 
 ## Repository layout
 
-`src/contract_sec/validator.py` (the gate) · `src/contract_sec/__init__.py` · `samples/` (15 test files + `sanitized_photo.jpg`) · `scripts/generate_samples.py` · `tests/test_validator.py` · `docker-compose.yml` · `README.md` · `VERIFICATION.md` · `verification/pytest_raw.txt` · `verification/docker_compose_ps.txt` · `verification/pytest_negative_control.txt` · `verification/exiftool_screenshot.png` · `verification/exiftool_raw.txt`. Every file named above is committed at the delivery commit, so the evidence can be read without re-running anything.
+`src/contract_sec/validator.py` (the gate) · `src/contract_sec/__init__.py` · `requirements.txt` · `samples/` (15 test files + `sanitized_photo.jpg`) · `scripts/generate_samples.py` · `tests/test_validator.py` · `docker-compose.yml` · `README.md` · `VERIFICATION.md` · `verification/pytest_raw.txt` · `verification/docker_compose_ps.txt` · `verification/pytest_negative_control.txt` · `verification/exiftool_screenshot.png` · `verification/exiftool_raw.txt`. Every file named above is committed at the delivery commit, so the evidence can be read without re-running anything.
 
 ## AC2 rework — the EICAR test now runs in the docker-compose environment
 
