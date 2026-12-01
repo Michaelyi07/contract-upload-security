@@ -1,72 +1,19 @@
 Public repo (anonymously retrievable): https://github.com/Michaelyi07/contract-upload-security
 Delivery commit: @HEAD@
 
-## What is delivered
+AC2 rework — the EICAR test now runs in the docker-compose environment.
 
-- `src/contract_sec/validator.py` — `validate_contract_file(stream, filename) -> ValidationResult`, the security gate that runs before any object-storage write (integration point: the upload endpoint of the upstream order calls this function first). Gates in execution order:
-  1. magic bytes vs declared extension (`%PDF-`, `PK\x03\x04`, JPEG `\xff\xd8\xff`, PNG, plus PE/ELF binary-header detection) -> `extension_mismatch` on mismatch, `unsupported_type` when unrecognized;
-  2. PDF (pypdf): encrypted -> `pdf_encrypted` ("remove the password and re-upload" guidance), `/JavaScript` `/JS` `/Launch` `/SubmitForm` actions in the catalog, `/OpenAction`, or page annotations -> `pdf_forbidden_action`, more than 60 pages -> `pdf_too_many_pages`, unparseable -> `pdf_corrupt`;
-  3. DOCX (zip inspection): word/vbaProject.bin -> `docx_macro`, external-target OLE relationships or `word/embeddings/` entries -> `docx_external_ole`, streamed accounting of declared uncompressed sizes (incremental ZipInfo reads, the bomb is never buffered) over 100 MB -> `oversize_archive` (decompression-ratio guard);
-  4. images (Pillow): either side over 8000 px -> `image_too_large` (rejected before full-image decode cost); otherwise EXIF metadata is stripped and the sanitized bytes are what continue down the pipeline (`result.sanitized_bytes` is the payload meant for storage);
-  5. antivirus scan via clamd (`python-clamd`, `CLAMD_HOST`/`CLAMD_PORT`/`CLAMD_TIMEOUT` env vars, default timeout 30 s): an infected verdict -> rejection with `error_code: scan_positive` (the API contract value) plus the signature name; clamd unreachable -> file written to the quarantine bin (`QUARANTINE_DIR`), result `quarantined=True`/`error_code=quarantined`, contract marked `quarantine`, identification pipeline skipped; scan timeout -> `virus_scan_failed`.
-- The security audit log (contract_sec.audit logger) records the file's SHA-256 hash + reason only — never file content (asserted by tests).
-- `samples/` (15 abnormal/behavioral samples, all homemade; the only AV-engine test sample is the standard EICAR test string) + `scripts/generate_samples.py` (regenerates them); `tests/test_validator.py` (21 tests); `docker-compose.yml` (clamd service, image `clamav/clamav:1.5.5`, port 3310, stream limits aligned with the 100 MB rules); `README.md`; `VERIFICATION.md`; EXIF evidence trio — `verification/exiftool_screenshot.png` (screenshot), `verification/exiftool_raw.txt` (raw output), `samples/sanitized_photo.jpg` (scanned staged bytes); and the ClamAV run evidence — `verification/pytest_raw.txt` (full transcript of the docker-compose run), `verification/docker_compose_ps.txt` (`docker compose ps`, container log, in-container clamd version), `verification/pytest_negative_control.txt` (container stopped -> the two clamd-dependent tests skip).
+- ClamAV is started by the repository's own docker-compose.yml: `docker compose up -d` brings up the `clamd` service on port 3310, healthcheck `healthy`.
+- `test_eicar_rejected_by_real_clamav` then scans `samples/eicar.txt` against that daemon: `('FOUND', 'Eicar-Test-Signature')`, mapped to `scan_positive`. Same run, full suite: 21 passed, exit code 0.
+- Evidence committed together with this note:
+  - `verification/docker_compose_ps.txt` — `docker compose ps` (healthy), container log ending in "socket found, clamd started", `docker compose exec clamd clamdscan --version` = ClamAV 1.5.5/28196, signature database listing.
+  - `verification/pytest_raw.txt` — engine check (PING/PONG, VERSION, EICAR FOUND) followed by the complete `pytest -v` output, exit code and UTC timestamp.
+  - `verification/pytest_negative_control.txt` — with `docker compose stop clamd` the two clamd-dependent tests SKIP, so the pass above provably binds to the compose daemon.
+- Run host: Ubuntu 24.04.4 LTS, Docker 29.1.3, Docker Compose 2.40.3, Python 3.12.3 venv (pypdf 7.2.0, Pillow 13.0.0, python-clamd 1.0.2); image `clamav/clamav:1.5.5` (digest sha256:cc5dfc09...).
 
-## Acceptance criteria mapping
+Two edits to docker-compose.yml were needed to make `docker compose up` work at all; both are documented in VERIFICATION.md:
 
-1. "Encrypted PDFs, PDFs with JS, files carrying DOCX macros, over-compressed payloads, and renamed extensions each had a sample and were all rejected (pytest passed)" -> samples `encrypted.pdf`, `pdf_with_js.pdf`, `macro_docx.docx`, `oversize_archive.docx` (113 KB file whose declared uncompressed size is 110 MB), `renamed_exe_as_pdf.pdf` (MZ magic renamed .pdf), `renamed_jpg_as_pdf.pdf` (JPEG magic renamed .pdf), plus `renamed_zip_as_docx.docx`, `external_ole.docx`, `too_many_pages_61p.pdf`, `oversize_8001x100.jpg`, `empty.pdf`, `truncated.pdf`; tests `test_encrypted_pdf_rejected` ... `test_truncated_pdf_rejected` all pass, each asserting the exact `error_code` and a non-empty message.
-2. "The EICAR test file was recognized and rejected by ClamAV (test output in a docker-compose environment)" -> ClamAV is started by the repository's own `docker-compose.yml`: `docker compose up -d` brings up the `clamd` service (image `clamav/clamav:1.5.5`, port 3310, healthcheck `healthy`), and `test_eicar_rejected_by_real_clamav` scans `samples/eicar.txt` through that daemon — it returns `('FOUND', 'Eicar-Test-Signature')` and the validator maps it to `scan_positive`. Evidence: `verification/docker_compose_ps.txt` (`docker compose ps` healthy, container log ending in "socket found, clamd started", `docker compose exec clamd clamdscan --version` = ClamAV 1.5.5/28196) and `verification/pytest_raw.txt` (engine check PING/PONG + VERSION + EICAR FOUND, then the full `pytest -v` run: 21 passed, exit code 0). Negative control in `verification/pytest_negative_control.txt`: with `docker compose stop clamd` the two clamd-dependent tests SKIP, so they demonstrably bind to the compose daemon rather than to anything else on the host. Two necessary edits to the compose file are documented in `VERIFICATION.md`: `clamav/clamd` has been retired from Docker Hub, so it pins the project's current official image `clamav/clamav:1.5.5` (same port/protocol/stream limits); and the healthcheck probes `127.0.0.1` because `localhost` resolves to `::1` in that container while clamd listens on IPv4 only. `test_clean_file_passes_clamav` proves a clean file passes the same daemon.
-3. "When clamd is unavailable, the file enters the quarantine bin and returns to the quarantine state (mock test passed)" -> `test_clamd_unavailable_quarantines` (mocked connection error): the file is physically written to the quarantine directory, `quarantined=True`, `error_code=quarantined`; `test_quarantine_audit_log_has_no_content_bytes` asserts the quarantine audit line exists and contains no file-content bytes.
-4. "JPG has no EXIF field after storage" -> `test_jpg_stored_without_exif` runs the public `validate_contract_file` entry on the EXIF-bearing sample and decodes `result.sanitized_bytes` (the storage payload) with zero EXIF tags. ExifTool 13.64 screenshot (AC4 deliverable): `verification/exiftool_screenshot.png` — before/after run against the staged bytes. Reproducible from the deliverable: raw output `verification/exiftool_raw.txt` plus the exact scanned file `samples/sanitized_photo.jpg` (byte-identical to `ValidationResult.sanitized_bytes`, sha256 072f09e8...b491, 821 bytes); before shows Make/Model/UserComment, after shows no EXIF fields. That hash was re-derived in the docker-compose run (Linux, pypdf 7.2.0 / Pillow 13.0.0) and matches the committed artefact.
+1. `clamav/clamd` has been retired from Docker Hub (the registry now answers "object not found" for it), so the file pins the project's current official image `clamav/clamav:1.5.5` — same port 3310, same protocol, same 100 MB stream limits.
+2. The image's bundled healthcheck helper probes `localhost`, which resolves to `::1` inside that container while clamd listens on IPv4 only; the healthcheck now probes `127.0.0.1:3310` directly.
 
-## Verification record (real run)
-
-Environment: Ubuntu 24.04.4 LTS (kernel 6.8.0-101-generic), Docker 29.1.3 + Docker Compose 2.40.3; ClamAV runs as the `clamd` service from this repo's `docker-compose.yml` (image `clamav/clamav:1.5.5`, container healthy, port 3310, `ClamAV 1.5.5/28196`); Python 3.12.3 (fresh venv), pypdf 7.2.0, Pillow 13.0.0, python-clamd client 1.0.2, pytest 9.2.0.
-
-```
-$ docker compose ps
-NAME                 IMAGE                 COMMAND   SERVICE   CREATED              STATUS                        PORTS
-verify1907-clamd-1   clamav/clamav:1.5.5   "/init"   clamd     About a minute ago   Up About a minute (healthy)   0.0.0.0:3310->3310/tcp, [::]:3310->3310/tcp, 7357/tcp
-
-$ docker compose exec clamd clamdscan --version
-ClamAV 1.5.5/28196/Sun Nov 29 06:25:42 2026
-
-$ python -m pytest tests -v
-============================= test session starts ==============================
-platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/ubuntu/verify1907/.venv/bin/python
-cachedir: .pytest_cache
-rootdir: /home/ubuntu/verify1907
-configfile: pytest.ini
-collecting ... collected 21 items
-
-tests/test_validator.py::test_encrypted_pdf_rejected PASSED              [  4%]
-tests/test_validator.py::test_pdf_with_js_rejected PASSED                [  9%]
-tests/test_validator.py::test_macro_docx_rejected PASSED                 [ 14%]
-tests/test_validator.py::test_oversize_archive_docx_rejected PASSED      [ 19%]
-tests/test_validator.py::test_external_ole_docx_rejected PASSED          [ 23%]
-tests/test_validator.py::test_renamed_exe_as_pdf_rejected PASSED         [ 28%]
-tests/test_validator.py::test_renamed_jpg_as_pdf_rejected PASSED         [ 33%]
-tests/test_validator.py::test_oversize_image_rejected PASSED             [ 38%]
-tests/test_validator.py::test_too_many_pages_pdf_rejected PASSED         [ 42%]
-tests/test_validator.py::test_empty_file_rejected PASSED                 [ 47%]
-tests/test_validator.py::test_truncated_pdf_rejected PASSED              [ 52%]
-tests/test_validator.py::test_renamed_zip_as_docx_rejected PASSED        [ 57%]
-tests/test_validator.py::test_clean_60p_pdf_passes_content_gates PASSED  [ 61%]
-tests/test_validator.py::test_rejection_body_is_unified_shape PASSED     [ 66%]
-tests/test_validator.py::test_eicar_rejected_by_real_clamav PASSED       [ 71%]
-tests/test_validator.py::test_clean_file_passes_clamav PASSED            [ 76%]
-tests/test_validator.py::test_clamd_unavailable_quarantines PASSED       [ 80%]
-tests/test_validator.py::test_quarantine_audit_log_has_no_content_bytes PASSED [ 85%]
-tests/test_validator.py::test_jpg_stored_without_exif PASSED             [ 90%]
-tests/test_validator.py::test_audit_log_only_hash_and_reason PASSED      [ 95%]
-tests/test_validator.py::test_object_storage_write_never_happens_on_reject PASSED [100%]
-
-============================== 21 passed in 1.26s ==============================
-
-EXIT CODE: 0
-captured: 2026-12-01T04:42:21Z
-```
-
-Complete transcripts: `verification/pytest_raw.txt` (command line, compose state, engine check, full pytest output, exit code), `verification/docker_compose_ps.txt`, `verification/pytest_negative_control.txt`.
-
-Reproduce: `pip install -r requirements.txt`, `docker compose up -d` (wait for `healthy` in `docker compose ps`), `python -m pytest tests -v`.
+Nothing else changed: same validator code, same samples, same 21 tests, same AC1/AC3/AC4 evidence. The EXIF artefact still agrees with the code — the sanitized payload was re-derived in this run with the same sha256 072f09e8...b491 (821 bytes).
