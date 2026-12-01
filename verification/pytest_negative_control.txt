@@ -1,0 +1,20 @@
+$ docker compose stop clamd
+ Container verify1907-clamd-1  Stopping
+ Container verify1907-clamd-1  Stopped
+
+$ docker compose ps
+NAME      IMAGE     COMMAND   SERVICE   CREATED   STATUS    PORTS
+
+$ python -m pytest tests -v -k "eicar or clean_file_passes_clamav"
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/ubuntu/verify1907/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/ubuntu/verify1907
+configfile: pytest.ini
+collecting ... collected 21 items / 19 deselected / 2 selected
+
+tests/test_validator.py::test_eicar_rejected_by_real_clamav SKIPPED      [ 50%]
+tests/test_validator.py::test_clean_file_passes_clamav SKIPPED (clam...) [100%]
+
+====================== 2 skipped, 19 deselected in 0.04s =======================
+EXIT CODE: 0

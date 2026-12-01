@@ -16,13 +16,13 @@ function first; nothing else changes on that path).
 | # | Criterion (order text) | Evidence in this repo |
 |---|---|---|
 | 1 | Encrypted PDFs, PDFs with JS, files carrying DOCX macros, over-compressed payloads, and renamed extensions each had a sample and were all rejected | 12 rejection samples in `samples/`; `tests/test_validator.py`: `test_encrypted_pdf_rejected`, `test_pdf_with_js_rejected`, `test_macro_docx_rejected`, `test_oversize_archive_docx_rejected`, `test_external_ole_docx_rejected`, `test_renamed_exe_as_pdf_rejected`, `test_renamed_jpg_as_pdf_rejected`, `test_renamed_zip_as_docx_rejected`, `test_too_many_pages_pdf_rejected`, `test_oversize_image_rejected`, `test_empty_file_rejected`, `test_truncated_pdf_rejected` |
-| 2 | The standard AV test file was recognized and rejected by the AV engine | `test_eicar_rejected_by_real_clamav` — real clamd daemon returns `('FOUND', 'Eicar-Test-Signature')`, mapped to `scan_positive`; `docker-compose.yml` (clamav/clamd container, port 3310) ships in the repo, the recorded run used an equally real local clamd 1.5.5 daemon (VERIFICATION.md discloses this) |
+| 2 | The standard AV test file was recognized and rejected by the AV engine | `test_eicar_rejected_by_real_clamav` — ClamAV runs as the `clamd` service from this repo's `docker-compose.yml`; that daemon returns `('FOUND', 'Eicar-Test-Signature')`, mapped to `scan_positive`. Evidence: `verification/pytest_raw.txt` (engine check + full pytest transcript from the docker-compose run) and `verification/docker_compose_ps.txt` |
 | 3 | When the AV daemon is unavailable, the file enters the quarantine bin and returns the quarantine state | `test_clamd_unavailable_quarantines` (mocked connection error; file physically written to quarantine dir, `quarantined=True`, `error_code=quarantined`) + `test_quarantine_audit_log_has_no_content_bytes` |
 | 4 | JPG has no EXIF field after storage | `test_jpg_stored_without_exif` (through the public entry; `result.sanitized_bytes` — the storage payload — decodes with zero EXIF tags); ExifTool 13.64 before/after output in `VERIFICATION.md` |
 
 - Reproduce everything: `pip install -r requirements.txt`, `docker compose up
-  -d clamd` (or any clamd on port 3310), then `python -m pytest tests -v`
-  (21 tests).
+  -d` (clamd service on port 3310, wait for `healthy`), then `python -m pytest
+  tests -v` (21 tests).
 
 ## Gates (in execution order)
 
@@ -66,19 +66,23 @@ run, not delivery artefacts; they are excluded from the repository.
 python -m venv .venv
 .venv/Scripts/pip install -r requirements.txt   # Linux/macOS: .venv/bin/pip
 
-# Option A (docker compose) - start clamd, then run the suite
-docker compose up -d clamd
-
-# Option B - any local clamd listening on port 3310
+# start the ClamAV daemon from the shipped compose file, wait for "healthy"
+docker compose up -d
+docker compose ps
 
 python -m pytest tests -v
 ```
+
+`docker-compose.yml` pins `clamav/clamav:1.5.5` (the retired `clamav/clamd`
+image has been replaced by the project's current official image, same port
+3310 / same protocol / same 100 MB stream limits) and probes the healthcheck
+on `127.0.0.1` because `localhost` resolves to `::1` inside that container.
 
 The EICAR test string (`samples/eicar.txt`) is the only virus sample in the
 repo, per the order's constraint; all other samples are homemade and
 fictional (`scripts/generate_samples.py` regenerates them).
 
-## Sample inventory (14)
+## Sample inventory (15)
 
 | File | Gate |
 |---|---|
@@ -90,6 +94,7 @@ fictional (`scripts/generate_samples.py` regenerates them).
 | oversize_archive.docx | oversize_archive (113 KB file, 110 MB uncompressed) |
 | renamed_exe_as_pdf.pdf | extension_mismatch (MZ magic) |
 | renamed_jpg_as_pdf.pdf | extension_mismatch (JPEG magic, .pdf name) |
+| renamed_zip_as_docx.docx | docx_corrupt (plain zip with a .docx name) |
 | too_many_pages_61p.pdf | pdf_too_many_pages |
 | oversize_8001x100.jpg | image_too_large |
 | photo_with_exif.jpg | passes gates; EXIF stripped before storage |
